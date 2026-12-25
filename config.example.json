@@ -1,0 +1,38 @@
+{
+  "token": "BOT-TOKEN-HIER",
+  "guildId": "",
+  "mysql": { "host": "", "port": 3306, "user": "", "password": "", "database": "" },
+
+  "brand": { "name": "CNSTX", "color": "#E5132B", "logo": "", "activity": "" },
+
+  "roles": { "ranks": {} },
+  "channels": {},
+
+  "features": { "tickets": true, "welcome": true, "automod": true, "giveaways": true, "polls": true },
+  "welcome": { "image": true },
+  "rules": [],
+
+  "levels": { "roles": [5, 10, 20, 30, 50, 75, 100] },
+  "starboard": { "stars": 5 },
+  "twitch": { "clientId": "", "clientSecret": "" },
+
+  "security": { "raidJoins": 8, "raidSeconds": 30, "lockMinutes": 15, "maxMentions": 5 },
+  "warnings": { "timeoutAt": 3, "timeoutHours": 1, "kickAt": 5, "expireDays": 90 },
+  "automod": {
+    "blockInvites": true,
+    "blockLinks": false,
+    "allowedDomains": ["youtube.com", "youtu.be", "twitch.tv", "tenor.com"],
+    "badWords": [],
+    "spamMessages": 5,
+    "spamSeconds": 6,
+    "timeoutMinutes": 5
+  },
+
+  "ticketTypes": [
+    { "id": "support", "label": "Allgemeine Frage", "emoji": "💬" },
+    { "id": "report", "label": "Mitglied melden", "emoji": "🚨" },
+    { "id": "apply", "label": "Fürs Team bewerben", "emoji": "📝" },
+    { "id": "partner", "label": "Partnerschaft", "emoji": "🤝" },
+    { "id": "other", "label": "Sonstiges", "emoji": "📌" }
+  ]
+}

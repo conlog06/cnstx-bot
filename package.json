@@ -1,0 +1,11 @@
+{
+  "name": "cnstx-bot",
+  "version": "1.0.0",
+  "description": "CNSTX Community-Bot – richtet den Discord-Server ein, dazu Tickets, Level, Moderation und mehr",
+  "main": "index.js",
+  "private": true,
+  "scripts": { "start": "node index.js", "test": "node test/setup.test.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "discord.js": "^14.21.0", "mysql2": "^3.27.0" },
+  "optionalDependencies": { "@napi-rs/canvas": "^1.2.1" }
+}
