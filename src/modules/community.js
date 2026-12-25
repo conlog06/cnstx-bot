@@ -21,6 +21,7 @@ const {
 } = require("discord.js");
 
 module.exports = ({ client, config, store, util }) => {
+  const ranks = require("../ranks")(config);
   const giveaways = store.get("giveaways", {}); // messageId → { channel, prize, winners, end, entries:[], host, ended }
   const polls = store.get("polls", {});         // messageId → { question, options:[], votes:{userId:index}, end, channel, ended }
 
@@ -254,6 +255,12 @@ module.exports = ({ client, config, store, util }) => {
     ready: () => setInterval(tick, 20e3),
     events: {
       [Events.GuildMemberAdd]: async member => {
+        if (member.guild.id !== config.guildId) return;
+        // Bots: Bot-Rolle statt Willkommensnachricht
+        if (member.user.bot) {
+          if (ranks.isId(config.roles.bots)) await member.roles.add(config.roles.bots, "Bot-Rolle");
+          return;
+        }
         if (!config.features.welcome) return;
         if (config.roles.autorole && /^\d+$/.test(config.roles.autorole)) await member.roles.add(config.roles.autorole).catch(() => {});
         const ch = await util.channel(client, config.channels.welcome);

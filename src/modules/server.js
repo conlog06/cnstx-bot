@@ -49,14 +49,14 @@ module.exports = ctx => {
       case "stats": add(everyone, [P.ViewChannel], [P.Connect, P.SendMessages]); break;
       case "public": add(everyone, READ, NOWRITE); break;
       case "read":
-        hidden(); add([member, ...t.team], [...READ, P.SendMessagesInThreads, P.UseApplicationCommands], NOWRITE);
+        hidden(); add([member, config.roles.bots, ...t.team], [...READ, P.SendMessagesInThreads, P.UseApplicationCommands], NOWRITE);
         add(t.mod, [...WRITE, P.ManageMessages, P.MentionEveryone]); break;
       case "write":
-        hidden(); add([member, ...t.team], [...READ, ...WRITE]); add(t.support, [P.ManageMessages]); break;
+        hidden(); add([member, config.roles.bots, ...t.team], [...READ, ...WRITE]); add(t.support, [P.ManageMessages]); break;
       case "voice":
-        hidden(); add([member, ...t.team], TALK); add(t.mod, MODVOICE); break;
+        hidden(); add([member, config.roles.bots, ...t.team], TALK); add(t.mod, MODVOICE); break;
       case "listen":
-        hidden(); add([member, ...t.team], [P.ViewChannel, P.Connect], [P.Speak, P.Stream, P.SendMessages]); break;
+        hidden(); add([member, config.roles.bots, ...t.team], [P.ViewChannel, P.Connect], [P.Speak, P.Stream, P.SendMessages]); break;
       case "team": hidden(); add(t.team, voice ? TALK : [...READ, ...WRITE]); break;
       case "teamlog": hidden(); add(t.team, READ, NOWRITE); break;
       case "mod": hidden(); add(t.mod, voice ? TALK : [...READ, ...WRITE]); break;
@@ -96,6 +96,12 @@ module.exports = ctx => {
     // @everyone darf nicht alle pingen
     const ev = guild.roles.everyone;
     if (ev.permissions.has(P.MentionEveryone)) await ev.setPermissions(ev.permissions.remove(P.MentionEveryone), "/setup").catch(() => {});
+    // Bot-Rolle an alle Bots
+    const bots = (await util.members(guild)).filter(m => m.user.bot && !m.roles.cache.has(config.roles.bots));
+    let given = 0;
+    for (const m of bots.values()) if (await m.roles.add(config.roles.bots, "/setup").then(() => true, () => false)) given++;
+    if (given) log.push(`🤖 Bot-Rolle an ${given} ${given === 1 ? "Bot" : "Bots"} vergeben`);
+    if (given < bots.size) log.push(`⚠️ ${bots.size - given} Bots konnte ich die Bot-Rolle nicht geben – meine Rolle muss höher stehen.`);
     const owner = await guild.fetchOwner().catch(() => null);
     if (owner) await owner.roles.add([map.owner, config.roles.member], "/setup").catch(() => log.push("⚠️ Owner-Rolle konnte ich nicht vergeben – bitte selbst geben."));
   }

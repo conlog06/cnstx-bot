@@ -10,6 +10,7 @@ const ROLES = [
     P.KickMembers, P.BanMembers, P.ModerateMembers, P.ManageMessages, P.ManageThreads, P.ManageNicknames,
     P.MuteMembers, P.DeafenMembers, P.MoveMembers, P.ManageEvents, P.ViewAuditLog] },
   { key: "ranks.supporter", name: "🎧 Supporter", color: "#2ECC71", hoist: true, permissions: [P.ModerateMembers, P.ManageMessages, P.MuteMembers] },
+  { key: "bots", name: "🤖 Bot", color: "#5865F2", hoist: true, permissions: [] }, // bekommt jeder Bot automatisch
   { key: "supportPing", name: "🔔 Support-Ping", permissions: [] },
   { key: "creator", name: "🎬 Creator", color: "#E84393", hoist: true, permissions: [] },
   { key: "vip", name: "✨ VIP", color: "#A29BFE", hoist: true, permissions: [] },

@@ -54,7 +54,7 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   calls[q.method + " " + p.replace(/\d{10,}/g, "x")] = (calls[q.method + " " + p.replace(/\d{10,}/g, "x")] || 0) + 1;
   try { const raw = Buffer.concat(d).toString(); let b = {}; if (raw) b = JSON.parse(raw); out = route(q.method, p, b); if (out === undefined) { code = 404; out = { code: 10008, message: "Unknown" }; } }
   catch (e) { errors.push(`${q.method} ${p}: ${e.message}`); code = 400; out = { code: 50035, message: e.message }; }
-  s.writeHead(out === null ? 204 : code, { "content-type": "application/json" }); s.end(out === null ? "" : JSON.stringify(out)); }); });
+  s.writeHead(out === null ? 204 : code, out === null ? {} : { "content-type": "application/json" }); s.end(out === null ? "" : JSON.stringify(out)); }); });
 
 (async () => {
   await new Promise(r => srv.listen(0, "127.0.0.1", r));
@@ -76,6 +76,7 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   const names = eval(fs.readFileSync(path.join(root, "index.js"), "utf8").match(/const MODULES = (\[[\s\S]*?\]);/)[1]);
   for (const n of names) ctx.modules[n] = require(`${dir}/src/modules/${n}`)(ctx);
 
+  util.members = async () => g.members.cache; // echter Bot lädt sie übers Gateway
   const cmds = Object.values(ctx.modules).flatMap(m => m.commands || []).map(c => c.toJSON());
   assert.equal(new Set(cmds.map(c => c.name)).size, cmds.length, "doppelter Befehl");
 
@@ -125,6 +126,13 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   // Regeln akzeptieren gibt die Mitglied-Rolle
   await act(who.neu, { kind: "button", customId: "rules:accept" });
   assert(members.get(who.neu.id).includes(R.member));
+  // Neuer Bot: Bot-Rolle, keine Willkommensnachricht, sieht die Community-Kanäle
+  assert(members.get(BOT).includes(R.bots));
+  const nb = id(); members.set(nb, []);
+  const before = messages.size, neuerBot = g.members._add({ ...member(nb), user: user(nb, true) });
+  await ctx.modules.community.events.guildMemberAdd(neuerBot);
+  assert(members.get(nb).includes(R.bots) && messages.size === before);
+  assert(g.channels.cache.get(C.chat).permissionsFor(R.bots).has(P.ViewChannel) && !g.channels.cache.get(C.teamChat).permissionsFor(R.bots).has(P.ViewChannel));
   // Ticket öffnen: Ersteller und Team sehen es, andere Mitglieder nicht
   await act(who.mitglied, { kind: "modal", customId: "ticket:create:support", input: { text: "Ich brauche Hilfe bitte" } });
   const ticket = g.channels.cache.find(c => c.name.startsWith("ticket-0001"));
