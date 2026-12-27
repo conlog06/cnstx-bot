@@ -1,7 +1,10 @@
 // Privater Uni-Bereich (nur Rolle 🎓 Uni): Zugang, Klausurplan mit Erinnerungen und gemeinsamer Lern-Timer.
-// /uni hinzufuegen|entfernen|liste (Admins) · /klausur eintragen|entfernen|liste · /lernen start|stopp|stand
+// /uni hinzufuegen|entfernen|liste (Admins) · /klausur import|eintragen|entfernen|liste · /lernen start|stopp|stand
 "use strict";
-const { SlashCommandBuilder, PermissionFlagsBits: P, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("discord.js");
+const { SlashCommandBuilder, PermissionFlagsBits: P, ActionRowBuilder, ButtonBuilder, ButtonStyle,
+  StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } = require("discord.js");
+
+const examscan = require("../examscan");
 
 const REMIND = [14, 7, 3, 1, 0]; // Tage vor der Klausur
 const DAY = 86400e3;
@@ -32,7 +35,7 @@ function parseDate(date, time, now = Date.now()) {
 }
 
 module.exports = ({ client, config, store, util, stats, errors }) => {
-  const exams = store.get("exams", { next: 1, items: {}, message: null }); // no → { name, at, time, room, by, sent:[] }
+  const exams = store.get("exams", { next: 1, items: {}, message: null }); // no → { name, at, time, end, room, course, by, sent:[] }
   const timers = store.get("studyTimers", {});  // Nachrichten-ID → { channel, host, users, focus, pause, rounds, round, phase, until }
   const learned = store.get("studyMinutes", {}); // userId → { total, week, minutes }
   const save = () => { store.set("exams", exams); store.set("studyTimers", timers); store.set("studyMinutes", learned); };
@@ -45,6 +48,10 @@ module.exports = ({ client, config, store, util, stats, errors }) => {
       .addSubcommand(s => s.setName("entfernen").setDescription("Zugang wieder nehmen").addUserOption(o => o.setName("mitglied").setDescription("Wer?").setRequired(true)))
       .addSubcommand(s => s.setName("liste").setDescription("Wer ist drin?")),
     new SlashCommandBuilder().setName("klausur").setDescription("Klausurplan der Lerngruppe").setDMPermission(false)
+      .addSubcommand(s => s.setName("import").setDescription("Termine aus einem Foto oder Screenshot vom Prüfungsplan übernehmen")
+        .addStringOption(o => o.setName("fach").setDescription("z. B. Datenbanken").setRequired(true).setMaxLength(80))
+        .addAttachmentOption(o => o.setName("bild").setDescription("Foto/Screenshot der Tabelle (leer = Text einfügen)"))
+        .addStringOption(o => o.setName("studiengang").setDescription("Nur diese Zeilen, z. B. PWI").setMaxLength(10)))
       .addSubcommand(s => s.setName("eintragen").setDescription("Klausur oder Abgabe eintragen")
         .addStringOption(o => o.setName("name").setDescription("z. B. Datenbanken").setRequired(true).setMaxLength(80))
         .addStringOption(o => o.setName("datum").setDescription("TT.MM. oder TT.MM.JJJJ").setRequired(true))
@@ -69,8 +76,85 @@ module.exports = ({ client, config, store, util, stats, errors }) => {
     const dot = d => d <= 3 ? "🔴" : d <= 14 ? "🟡" : "🟢";
     return { embeds: [util.embed("📅 Klausurplan", (list.length ? list.map(([no, e]) => {
       const d = daysUntil(e.at);
-      return `${dot(d)} **${util.clean(e.name)}** – ${left(d)}\n<t:${Math.floor(e.at / 1000)}:${e.time ? "f" : "D"}>${e.room ? ` · 📍 ${util.clean(e.room)}` : ""} · \`Nr. ${no}\``;
-    }).join("\n\n").slice(0, 3700) : "Noch nichts eingetragen.") + "\n\n> Eintragen: `/klausur eintragen` · Erinnerung 14, 7, 3 und 1 Tag vorher und am Tag selbst")] };
+      return `${dot(d)} **${util.clean(e.name)}** – ${left(d)}\n${when(e)} · \`Nr. ${no}\``;
+    }).join("\n\n").slice(0, 3700) : "Noch nichts eingetragen.") + "\n\n> Eintragen: `/klausur import` (Foto) oder `/klausur eintragen` · Erinnerung 14, 7, 3 und 1 Tag vorher und am Tag selbst")] };
+  }
+
+  const when = e => `<t:${Math.floor(e.at / 1000)}:${e.time ? "F" : "D"}>${e.end ? ` bis ${e.end} Uhr` : ""}${e.room ? ` · 📍 ${util.clean(e.room)}` : ""}${e.course ? ` · 🎓 ${util.clean(e.course)}` : ""}`;
+
+  /** Eintragen; denselben Termin (Fach + Zeit + Studiengang) nicht doppelt */
+  function addExam(e) {
+    const same = Object.values(exams.items).find(x => x.name.toLowerCase() === e.name.toLowerCase() && x.at === e.at && (x.course || null) === (e.course || null));
+    if (same) { same.room = e.room || same.room; same.end = e.end || same.end; return false; }
+    exams.items[exams.next++] = { ...e, sent: [daysUntil(e.at)] };
+    return true;
+  }
+
+  // ---- Import: erkannte Zeilen erst zeigen, dann übernehmen (Texterkennung kann sich verlesen)
+  const pending = new Map(); // Vorschau-ID → { user, name, rows, picked:Set, at }
+
+  function preview(key) {
+    const p = pending.get(key);
+    const label = r => `${r.date}${r.time ? ` · ${r.time}${r.end ? `–${r.end}` : ""}` : ""}${r.course ? ` · ${r.course}` : ""}`;
+    return { content: null, embeds: [util.embed(`🔎 Erkannt: ${p.name}`, p.rows.map((r, n) => `${p.picked.has(n) ? "✅" : "⬜"} **${label(r)}**${r.room ? ` · 📍 ${util.clean(r.room)}` : ""}`).join("\n")
+      + "\n\n> Bitte kurz mit dem Plan vergleichen. Unten wählst du aus, was eingetragen wird.")],
+      components: [
+        new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId(`uni:pick:${key}`).setPlaceholder("Termine auswählen …").setMinValues(0).setMaxValues(p.rows.length)
+          .addOptions(p.rows.map((r, n) => ({ label: label(r).slice(0, 100), description: r.room ? `Raum ${r.room}`.slice(0, 100) : undefined, value: String(n), default: p.picked.has(n) })))),
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(`uni:import:${key}`).setLabel(`${p.picked.size} eintragen`).setEmoji("✅").setStyle(ButtonStyle.Success).setDisabled(!p.picked.size),
+          new ButtonBuilder().setCustomId(`uni:cancel:${key}`).setLabel("Abbrechen").setStyle(ButtonStyle.Secondary))] };
+  }
+
+  function propose(i, name, found, course) {
+    for (const [k, p] of pending) if (Date.now() - p.at > 15 * 60e3) pending.delete(k);
+    let rows = found.map(r => ({ ...r, ts: parseDate(r.date, r.time) })).filter(r => r.ts !== null && daysUntil(r.ts) >= 0);
+    if (!rows.length) return { content: found.length ? "❌ Alle erkannten Termine sind schon vorbei." : "❌ Ich habe keinen Termin gefunden. Fotografier die Tabelle möglichst gerade und nah, oder lass das Bild weg und füg den Text ein." };
+    const mine = course && rows.filter(r => r.course === course.trim().toUpperCase());
+    if (course && !mine.length) return { content: `❌ Keine Zeile für **${util.clean(course)}** gefunden. Erkannt: ${[...new Set(rows.map(r => r.course || "?"))].join(", ")}` };
+    rows = (mine || rows).slice(0, 25);
+    // Eindeutig → vorausgewählt. Mehrere Studiengänge → selbst wählen
+    const one = new Set(rows.map(r => r.course)).size <= 1;
+    pending.set(i.id, { user: i.user.id, name, rows, picked: new Set(one ? rows.keys() : []), at: Date.now() });
+    return preview(i.id);
+  }
+
+  async function importStart(i) {
+    const name = i.options.getString("fach"), file = i.options.getAttachment("bild"), course = i.options.getString("studiengang");
+    if (!file) {
+      pending.set(`text:${i.user.id}`, { name, course, at: Date.now() });
+      await i.showModal(new ModalBuilder().setCustomId("uni:text").setTitle("Prüfungsplan einfügen").addComponents(new ActionRowBuilder().addComponents(
+        new TextInputBuilder().setCustomId("plan").setLabel("Zeilen aus der Tabelle").setStyle(TextInputStyle.Paragraph).setMaxLength(3900).setRequired(true)
+          .setPlaceholder("05.01.2027  Dienstag  10:00 - 11:30  PWI  C331-C332"))));
+      return true;
+    }
+    if (!/^image\/(png|jpe?g|webp)/.test(file.contentType || "")) return i.reply({ content: "❌ Bitte ein Bild (PNG, JPG oder WebP). Bei PDFs: Screenshot machen oder Text einfügen (Bild weglassen).", flags: 64 });
+    if (file.size > 10e6) return i.reply({ content: "❌ Das Bild ist zu groß (max. 10 MB).", flags: 64 });
+    await i.deferReply({ flags: 64 });
+    let rows;
+    try {
+      const res = await fetch(file.url);
+      if (!res.ok) throw new Error(`Bild nicht ladbar (${res.status})`);
+      rows = (await examscan.scan(Buffer.from(await res.arrayBuffer()))).rows;
+    } catch (e) {
+      errors.log("Prüfungsplan auslesen", e);
+      return i.editReply("❌ Das Bild konnte ich nicht auslesen. Lass das Bild weg und füg den Text ein, das klappt immer.");
+    }
+    return i.editReply(propose(i, name, rows, course));
+  }
+
+  async function importClick(i) {
+    const [, what, key] = i.customId.split(":"), p = pending.get(key);
+    if (!p || p.user !== i.user.id) return i.update({ content: "Diese Vorschau ist abgelaufen – bitte nochmal `/klausur import`.", embeds: [], components: [] });
+    if (what === "pick") { p.picked = new Set(i.values.map(Number)); return i.update(preview(key)); }
+    pending.delete(key);
+    if (what === "cancel") return i.update({ content: "Abgebrochen, nichts eingetragen.", embeds: [], components: [] });
+    const list = [...p.picked].sort((a, b) => a - b).map(n => p.rows[n]);
+    const added = list.filter(r => addExam({ name: p.name, at: r.ts, time: !!r.time, end: r.end, room: r.room, course: r.course, by: i.user.id })).length;
+    save();
+    await i.update({ content: `✅ ${added} ${added === 1 ? "Termin" : "Termine"} für **${util.clean(p.name)}** eingetragen${added < list.length ? `, ${list.length - added} stand schon drin` : ""}.`, embeds: [], components: [] });
+    await refresh();
+    return true;
   }
 
   /** Plan im Klausuren-Kanal posten bzw. aktualisieren */
@@ -95,7 +179,7 @@ module.exports = ({ client, config, store, util, stats, errors }) => {
       if (d === 0 && now > e.at && e.time) continue;
       await ch.send({ content: `<@&${config.roles.uni}>`, allowedMentions: { roles: [config.roles.uni] }, embeds: [util.embed(
         d === 0 ? `🍀 Heute: ${e.name}` : `⏰ ${e.name} ${d === 1 ? "ist morgen" : `in ${d} Tagen`}`,
-        `<t:${Math.floor(e.at / 1000)}:${e.time ? "F" : "D"}>${e.room ? ` · 📍 ${util.clean(e.room)}` : ""}\n${d === 0 ? "Viel Erfolg euch allen!" : "Zusammen lernen? `/lernen start`"}`)] });
+        `${when(e)}\n${d === 0 ? "Viel Erfolg euch allen!" : "Zusammen lernen? `/lernen start`"}`)] });
       e.sent.push(d); save();
     }
   }
@@ -150,8 +234,15 @@ module.exports = ({ client, config, store, util, stats, errors }) => {
 
   async function handle(i) {
     const reply = content => i.reply({ content, flags: 64, allowedMentions: { parse: [] } });
-    if (i.isButton() && i.customId.startsWith("uni:")) {
+    if (i.isModalSubmit() && i.customId === "uni:text") {
+      const p = pending.get(`text:${i.user.id}`);
+      pending.delete(`text:${i.user.id}`);
+      if (!p || !allowed(i.member)) return reply("❌ Bitte nochmal `/klausur import` ausführen.");
+      return i.reply({ ...propose(i, p.name, examscan.parseRows(i.fields.getTextInputValue("plan")), p.course), flags: 64 });
+    }
+    if ((i.isButton() || i.isStringSelectMenu()) && i.customId.startsWith("uni:")) {
       if (!allowed(i.member)) return reply("❌ Nur für den Uni-Bereich.");
+      if (/^uni:(pick|import|cancel):/.test(i.customId)) { await importClick(i); return true; }
       const t = timers[i.message.id];
       if (!t) return reply("Dieser Timer läuft nicht mehr.");
       if (i.customId === "uni:stop") {
@@ -188,6 +279,7 @@ module.exports = ({ client, config, store, util, stats, errors }) => {
 
     if (!allowed(i.member)) return reply("❌ Das geht nur mit der Rolle 🎓 Uni.");
     if (i.commandName === "klausur") {
+      if (sub === "import") { await importStart(i); return true; }
       if (sub === "liste") return i.reply({ ...plan(), flags: 64 });
       if (sub === "entfernen") {
         const no = i.options.getInteger("nummer"), e = exams.items[no];
@@ -199,8 +291,8 @@ module.exports = ({ client, config, store, util, stats, errors }) => {
       const time = i.options.getString("uhrzeit"), at = parseDate(i.options.getString("datum"), time);
       if (at === null) return reply("❌ Datum wie `21.01.` oder `21.01.2027`, Uhrzeit wie `09:30`.");
       if (daysUntil(at) < 0) return reply("❌ Das Datum ist schon vorbei.");
-      const d = daysUntil(at);
-      const e = exams.items[exams.next++] = { name: i.options.getString("name"), at, time: !!time, room: i.options.getString("raum"), by: i.user.id, sent: [d] };
+      const e = { name: i.options.getString("name"), at, time: !!time, room: i.options.getString("raum"), by: i.user.id };
+      if (!addExam(e)) return reply("Der Termin steht schon im Plan.");
       save();
       await refresh();
       return reply(`✅ **${util.clean(e.name)}** eingetragen: <t:${Math.floor(at / 1000)}:${time ? "F" : "D"}>.`);

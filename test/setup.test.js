@@ -115,12 +115,12 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   async function act(m, props) {
     const out = [];
     const answer = async x => { out.push(typeof x === "string" ? x : x?.content || JSON.stringify(x?.embeds?.map(e => e.toJSON?.() || e) || "")); return { resource: { message: { id: id() } } }; };
-    const i = { user: m.user, member: m, guild: g, guildId: G, client, memberPermissions: m.permissions, channelId: C.chat, channel: g.channels.cache.get(C.chat), locale: "de",
+    const i = { id: "i1", user: m.user, member: m, guild: g, guildId: G, client, memberPermissions: m.permissions, channelId: C.chat, channel: g.channels.cache.get(C.chat), locale: "de",
       reply: answer, editReply: answer, followUp: answer, update: answer, deferReply: async () => {}, showModal: async () => out.push("modal"),
       isChatInputCommand: () => !!props.commandName, isButton: () => props.kind === "button", isStringSelectMenu: () => props.kind === "menu", isUserSelectMenu: () => false, isModalSubmit: () => props.kind === "modal",
       fields: { getTextInputValue: k => props.input[k] }, ...props };
     const o = props.opts || {};
-    i.options = { getSubcommand: () => o.sub, getString: k => o[k] ?? null, getInteger: k => o[k] ?? null, getUser: k => o[k]?.user ?? null, getMember: k => o[k] ?? null, getRole: () => null, getAttachment: () => null };
+    i.options = { getSubcommand: () => o.sub, getString: k => o[k] ?? null, getInteger: k => o[k] ?? null, getUser: k => o[k]?.user ?? null, getMember: k => o[k] ?? null, getRole: () => null, getAttachment: k => o[k] ?? null };
     for (const mod of Object.values(ctx.modules)) if (mod.handle && await mod.handle(i)) return out.join(" | ");
     throw Error("nicht behandelt: " + (props.commandName || props.customId));
   }
@@ -149,6 +149,32 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   assert.match(await act(who.uni, { commandName: "klausur", opts: { sub: "eintragen", name: "Datenbanken", datum: "21.01.2099", uhrzeit: "09:30", raum: "A 1" } }), /eingetragen/);
   const lastIn = c => [...messages.values()].filter(m => m.channel_id === c).at(-1);
   assert.match(lastIn(C.uniExams).embeds[0].description, /Datenbanken/);
+  // Import: Text und Foto (nachgezeichnete Tabelle mit Linien)
+  const { parseRows, scan } = require(dir + "/src/examscan");
+  const want = [{ date: "05.01.2099", time: "08:30", end: "09:30", course: "BWP", room: "C331-C332" }, { date: "05.01.2099", time: "10:00", end: "11:30", course: "PWI", room: "C331-C332" }];
+  const planText = "Datum Wochentag Zeitraum Studiengang Raum\n05.01.2099\tMontag\t08:30 - 09:30\tBWP\tC331-C332\n05.01.2099 | Montag | 10:00 – 11:30 Uhr | PWI | C331 - C332";
+  assert.deepEqual(parseRows(planText), want);
+  assert.deepEqual(parseRows("kein Termin\n99.99.2099"), []);
+  assert.match(await act(who.uni, { commandName: "klausur", opts: { sub: "import", fach: "BWL" } }), /modal/);
+  assert.match(await act(who.uni, { kind: "modal", customId: "uni:text", input: { plan: planText } }), /⬜.*BWP.*⬜.*PWI/);
+  await act(who.uni, { kind: "menu", customId: "uni:pick:i1", values: ["1"] });
+  assert.match(await act(who.uni, { kind: "button", customId: "uni:import:i1" }), /1 Termin für/);
+  assert.match(lastIn(C.uniExams).embeds[0].description, /BWL[\s\S]*bis 11:30 Uhr[\s\S]*C331-C332[\s\S]*PWI/);
+  let cv = null; try { cv = require("@napi-rs/canvas"); require("tesseract.js"); } catch { /* optional */ }
+  if (cv) {
+    const c = cv.createCanvas(1600, 260), x = c.getContext("2d");
+    x.fillStyle = "#d8d8d4"; x.fillRect(0, 0, 1600, 260); x.fillStyle = x.strokeStyle = "#222"; x.lineWidth = 3; x.font = "36px CTMedium"; x.rotate(0.004);
+    const cols = [30, 290, 540, 860, 1260, 1570];
+    [["Datum", "Wochentag", "Zeitraum", "Studiengang", "Raum"], ...want.map(r => [r.date, "Montag", `${r.time} - ${r.end}`, r.course, r.room])].forEach((row, n) =>
+      row.forEach((s, k) => { x.strokeRect(cols[k], 30 + n * 60, cols[k + 1] - cols[k], 60); x.fillText(s, cols[k] + 14, 73 + n * 60); }));
+    const img = c.toBuffer("image/png");
+    assert.deepEqual((await scan(img)).rows, want);
+    const pic = { url: `data:image/png;base64,${img.toString("base64")}`, contentType: "image/png", size: img.length };
+    assert.match(await act(who.uni, { commandName: "klausur", opts: { sub: "import", fach: "BWL", bild: pic, studiengang: "pwi" } }), /✅.*PWI/);
+    assert.match(await act(who.uni, { kind: "button", customId: "uni:import:i1" }), /0 Termine.*stand schon drin/);
+    assert.match(await act(who.uni, { commandName: "klausur", opts: { sub: "import", fach: "BWL", bild: pic, studiengang: "XYZ" } }), /Keine Zeile/);
+  }
+  for (const [no, e] of Object.entries(store.get("exams").items)) if (e.name === "BWL") delete store.get("exams").items[no];
   const examDay = Date.UTC(2099, 0, 21, 8, 30), n0 = messages.size;
   await uni.remind(examDay - 7 * 86400e3); await uni.remind(examDay - 7 * 86400e3);
   assert.equal(messages.size, n0 + 1, "Erinnerung genau einmal"); assert.match(lastIn(C.uniChat).embeds[0].title, /in 7 Tagen/);

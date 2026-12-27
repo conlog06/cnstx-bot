@@ -81,7 +81,7 @@ module.exports = ({ client, config, store, util }) => {
         "**💡 Ideen** – `/vorschlag`",
         "**🎂 Geburtstag** – `/geburtstag setzen`",
         "**ℹ️ Infos** – `/userinfo` · `/serverinfo`",
-        i.member.roles.cache.has(config.roles.uni) ? "**🎓 Uni** – `/klausur eintragen` · `/lernen start` · `/lernen stand`" : "",
+        i.member.roles.cache.has(config.roles.uni) ? "**🎓 Uni** – `/klausur import` (Foto vom Plan) · `/klausur eintragen` · `/lernen start` · `/lernen stand`" : "",
         ticket ? `**🎫 Hilfe vom Team** – <#${ticket}>` : ""].filter(Boolean).join("\n"))] });
     }
     if (name === "serverinfo") {

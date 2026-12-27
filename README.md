@@ -15,6 +15,8 @@ Richtet den Discord-Server mit einem Befehl komplett ein und betreut ihn danach.
 Die Kategorie **🎓 UNI** sehen nur Leute mit der Rolle 🎓 Uni (und Administratoren). Zugang gibt `/uni hinzufuegen`.
 Nachrichten von dort landen weder im Server-Log noch im Starboard.
 
+`/klausur import` liest Termine aus einem Foto oder Screenshot des Prüfungsplans (Texterkennung läuft lokal im Bot, das Bild geht an keinen fremden Dienst). Vor dem Eintragen kommt eine Vorschau.
+
 ## Anpassen
 - Rollen und Channels: `src/layout.js`
 - Name, Farbe, Regeln, Ticket-Arten, Auto-Mod: `config.json`
@@ -24,7 +26,7 @@ Nachrichten von dort landen weder im Server-Log noch im Starboard.
 | Wer | Befehle |
 |---|---|
 | Alle | `/hilfe` `/rang` `/levels` `/quiz` `/zahlenraten` `/voice` `/vorschlag` `/geburtstag` `/userinfo` `/serverinfo` |
-| 🎓 Uni | `/klausur eintragen` `/klausur entfernen` `/klausur liste` `/lernen start` `/lernen stopp` `/lernen stand` |
+| 🎓 Uni | `/klausur import` `/klausur eintragen` `/klausur entfernen` `/klausur liste` `/lernen start` `/lernen stopp` `/lernen stand` |
 | Supporter+ | `/timeout` `/timeout-ende` `/dwarn` `/dwarns` `/notiz` `/notizen` `/clear` `/umfrage` `/ticket-add` `/support-ping` |
 | Moderator+ | `/kick` `/ban` `/unban` `/giveaway` `/lockdown` `/dwarn-entfernen` `/support-benachrichtigung` |
 | Admin | `/setup` `/uni` `/ankuendigung` `/streamer` `/backup` `/regelnpanel` `/ticketpanel` `/rollen-panel` |

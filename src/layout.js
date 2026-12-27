@@ -53,7 +53,7 @@ const LAYOUT = [
   ] },
   { key: "catUni", name: "🎓 UNI", access: "uni", channels: [
     { key: "uniChat", name: "🎓・uni-chat", topic: "Alles rund um die Uni – nur für die Lerngruppe" },
-    { key: "uniExams", name: "📅・klausuren", access: "unilog", topic: "Klausurplan – eintragen mit /klausur eintragen" },
+    { key: "uniExams", name: "📅・klausuren", access: "unilog", topic: "Klausurplan – Foto einlesen mit /klausur import" },
     { key: "uniTimer", name: "⏱️・lern-timer", topic: "Zusammen lernen: /lernen start · Rangliste: /lernen stand" },
     { key: "uniQuestions", name: "❓・fragen", topic: "Pro Frage am besten einen Thread aufmachen" },
     { key: "uniFiles", name: "📎・unterlagen", topic: "Eigene Zusammenfassungen, Links und Lernzettel" },
