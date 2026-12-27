@@ -36,7 +36,7 @@ const client = new Client({
 });
 
 const MODULES = ["server", "moderation", "community", "tickets", "support", "levels", "selfroles", "suggestions", "starboard", "tempvoice",
-  "birthdays", "games", "streams", "security", "warnings", "serverlog", "counters", "backup"];
+  "birthdays", "games", "streams", "security", "warnings", "uni", "serverlog", "counters", "backup"];
 
 (async () => {
   await store.init(config); // MySQL oder data.json laden, bevor die Module starten

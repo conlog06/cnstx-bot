@@ -58,8 +58,14 @@ module.exports = config => {
     return guild.members.cache;
   }
 
+  /** Liegt der Kanal (oder Thread) im privaten Uni-Bereich? Inhalte von dort landen nie in Logs oder im Starboard. */
+  function isPrivate(ch) {
+    const cat = config.channels?.catUni;
+    return !!cat && !!ch && (ch.parentId === cat || ch.parent?.parentId === cat);
+  }
+
   return {
-    color, embed, channel, clean, duration, members,
+    isPrivate, color, embed, channel, clean, duration, members,
     isStaff: member => hasRole(member, config.roles.staff),
     isSupport: member => hasRole(member, [...(config.roles.support || []), ...(config.roles.staff || [])])
   };

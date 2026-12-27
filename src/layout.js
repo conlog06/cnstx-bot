@@ -13,6 +13,7 @@ const ROLES = [
   { key: "bots", name: "🤖 Bot", color: "#5865F2", hoist: true, permissions: [] }, // bekommt jeder Bot automatisch
   { key: "supportPing", name: "🔔 Support-Ping", permissions: [] },
   { key: "creator", name: "🎬 Creator", color: "#E84393", hoist: true, permissions: [] },
+  { key: "uni", name: "🎓 Uni", color: "#00B894", permissions: [] }, // Zugang zum privaten Uni-Bereich, vergeben mit /uni
   { key: "vip", name: "✨ VIP", color: "#A29BFE", hoist: true, permissions: [] },
   { key: "member", name: "👤 Mitglied", color: "#E5132B", hoist: true, permissions: [] }
 ];
@@ -21,6 +22,7 @@ const ROLES = [
 //   public   alle sehen & lesen (auch ohne akzeptierte Regeln)     read     Mitglieder lesen, Moderator+ schreibt
 //   write    Mitglieder lesen & schreiben                          voice    Mitglieder reden
 //   listen   Mitglieder können rein, niemand spricht               stats    alle sehen, niemand kann rein
+//   uni      nur die Rolle 🎓 Uni (unilog: nur lesen, unisilent: Sprachkanal ohne Reden)
 //   team     nur das Team    mod / admin   nur Moderator+ / Admin+    modlog / teamlog   Stufe liest, nur der Bot schreibt
 const LAYOUT = [
   { key: "catStats", name: "📊 STATISTIK", access: "stats", channels: [
@@ -48,6 +50,20 @@ const LAYOUT = [
     { key: "gaming", name: "🎮・gaming" },
     { key: "lfg", name: "🔎・mitspieler-suche", topic: "Welches Spiel, wann, wie viele?" },
     { key: "wordChain", name: "🔗・wortkette", topic: "Nächstes Wort beginnt mit dem letzten Buchstaben" }
+  ] },
+  { key: "catUni", name: "🎓 UNI", access: "uni", channels: [
+    { key: "uniChat", name: "🎓・uni-chat", topic: "Alles rund um die Uni – nur für die Lerngruppe" },
+    { key: "uniExams", name: "📅・klausuren", access: "unilog", topic: "Klausurplan – eintragen mit /klausur eintragen" },
+    { key: "uniTimer", name: "⏱️・lern-timer", topic: "Zusammen lernen: /lernen start · Rangliste: /lernen stand" },
+    { key: "uniQuestions", name: "❓・fragen", topic: "Pro Frage am besten einen Thread aufmachen" },
+    { key: "uniFiles", name: "📎・unterlagen", topic: "Eigene Zusammenfassungen, Links und Lernzettel" },
+    { key: "uniBwl", name: "📊・bwl" },
+    { key: "uniDb", name: "💾・datenbanken" },
+    { key: "uniProg", name: "☕・programmieren" },
+    { key: "uniRewe", name: "🧮・rechnungswesen" },
+    { key: "uniVoice1", name: "📚 Lernraum 1", voice: true },
+    { key: "uniVoice2", name: "📚 Lernraum 2", voice: true },
+    { key: "uniSilent", name: "🤫 Stilles Lernen", voice: true, access: "unisilent" }
   ] },
   { key: "catEvents", name: "🎉 EVENTS & CONTENT", access: "read", channels: [
     { key: "events", name: "📅・events" },

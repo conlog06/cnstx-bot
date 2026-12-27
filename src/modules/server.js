@@ -57,6 +57,9 @@ module.exports = ctx => {
         hidden(); add([member, config.roles.bots, ...t.team], TALK); add(t.mod, MODVOICE); break;
       case "listen":
         hidden(); add([member, config.roles.bots, ...t.team], [P.ViewChannel, P.Connect], [P.Speak, P.Stream, P.SendMessages]); break;
+      case "uni": hidden(); add(config.roles.uni, voice ? TALK : [...READ, ...WRITE]); break;
+      case "unilog": hidden(); add(config.roles.uni, [...READ, P.UseApplicationCommands], NOWRITE); break;
+      case "unisilent": hidden(); add(config.roles.uni, [P.ViewChannel, P.ReadMessageHistory, P.SendMessages, P.Connect, P.Stream], [P.Speak]); break;
       case "team": hidden(); add(t.team, voice ? TALK : [...READ, ...WRITE]); break;
       case "teamlog": hidden(); add(t.team, READ, NOWRITE); break;
       case "mod": hidden(); add(t.mod, voice ? TALK : [...READ, ...WRITE]); break;
@@ -103,7 +106,7 @@ module.exports = ctx => {
     if (given) log.push(`🤖 Bot-Rolle an ${given} ${given === 1 ? "Bot" : "Bots"} vergeben`);
     if (given < bots.size) log.push(`⚠️ ${bots.size - given} Bots konnte ich die Bot-Rolle nicht geben – meine Rolle muss höher stehen.`);
     const owner = await guild.fetchOwner().catch(() => null);
-    if (owner) await owner.roles.add([map.owner, config.roles.member], "/setup").catch(() => log.push("⚠️ Owner-Rolle konnte ich nicht vergeben – bitte selbst geben."));
+    if (owner) await owner.roles.add([map.owner, config.roles.member, config.roles.uni], "/setup").catch(() => log.push("⚠️ Owner-Rolle konnte ich nicht vergeben – bitte selbst geben."));
   }
 
   async function ensureChannel(guild, spec, access, parent, t, stats) {
@@ -190,6 +193,7 @@ module.exports = ctx => {
     for (const [key, payload] of list) {
       try { await panel(key, payload); ok++; } catch (e) { log.push(`⚠️ Panel „${key}“: ${e.message}`); }
     }
+    await mod("uni").refresh().catch(e => log.push(`⚠️ Klausurplan: ${e.message}`));
     log.push(`📌 ${ok} von ${list.length} Panels gepostet`);
   }
 
@@ -230,6 +234,7 @@ module.exports = ctx => {
       await i.editReply({ embeds: [util.embed("✅ Server ist eingerichtet", [...log, "",
         "**Jetzt noch du:**",
         "• Dem Team die Rollen 🛡️ Admin, ⚔️ Moderator und 🎧 Supporter geben",
+        "• Lernfreunde freischalten: `/uni hinzufuegen`",
         "• Alte Standard-Kanäle löschen, falls du sie nicht brauchst",
         "• Für Stream-Meldungen: `/streamer hinzufuegen`"].join("\n"))], components: [] }).catch(() => {});
     } catch (e) {

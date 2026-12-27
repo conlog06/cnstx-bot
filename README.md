@@ -11,6 +11,10 @@ Richtet den Discord-Server mit einem Befehl komplett ein und betreut ihn danach.
 
 `/setup` kann man beliebig oft wiederholen: Fehlendes wird ergänzt, gelöscht wird nichts. Bei den Bot-Kanälen setzt es die Rechte neu.
 
+## Uni-Bereich
+Die Kategorie **🎓 UNI** sehen nur Leute mit der Rolle 🎓 Uni (und Administratoren). Zugang gibt `/uni hinzufuegen`.
+Nachrichten von dort landen weder im Server-Log noch im Starboard.
+
 ## Anpassen
 - Rollen und Channels: `src/layout.js`
 - Name, Farbe, Regeln, Ticket-Arten, Auto-Mod: `config.json`
@@ -20,8 +24,9 @@ Richtet den Discord-Server mit einem Befehl komplett ein und betreut ihn danach.
 | Wer | Befehle |
 |---|---|
 | Alle | `/hilfe` `/rang` `/levels` `/quiz` `/zahlenraten` `/voice` `/vorschlag` `/geburtstag` `/userinfo` `/serverinfo` |
+| 🎓 Uni | `/klausur eintragen` `/klausur entfernen` `/klausur liste` `/lernen start` `/lernen stopp` `/lernen stand` |
 | Supporter+ | `/timeout` `/timeout-ende` `/dwarn` `/dwarns` `/notiz` `/notizen` `/clear` `/umfrage` `/ticket-add` `/support-ping` |
 | Moderator+ | `/kick` `/ban` `/unban` `/giveaway` `/lockdown` `/dwarn-entfernen` `/support-benachrichtigung` |
-| Admin | `/setup` `/ankuendigung` `/streamer` `/backup` `/regelnpanel` `/ticketpanel` `/rollen-panel` |
+| Admin | `/setup` `/uni` `/ankuendigung` `/streamer` `/backup` `/regelnpanel` `/ticketpanel` `/rollen-panel` |
 
 Test ohne echten Server: `npm test`

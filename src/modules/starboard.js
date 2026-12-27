@@ -11,7 +11,7 @@ module.exports = ({ client, config, store, util }) => {
     if (reaction.partial) await reaction.fetch().catch(() => null);
     if (reaction.emoji.name !== "⭐" || !config.channels.starboard) return;
     const msg = reaction.message.partial ? await reaction.message.fetch().catch(() => null) : reaction.message;
-    if (!msg?.guild || msg.channelId === config.channels.starboard || msg.author?.bot) return;
+    if (!msg?.guild || msg.channelId === config.channels.starboard || msg.author?.bot || util.isPrivate(msg.channel)) return;
     const users = await reaction.users.fetch().catch(() => null);
     const count = users ? users.filter(u => u.id !== msg.author.id && !u.bot).size : reaction.count;
     const board = await util.channel(client, config.channels.starboard);

@@ -39,7 +39,7 @@ function route(m, p, b) {
   if (p === "/users/@me") return { ...user(BOT, true), avatar: "abc" };
   if ((x = p.match(/^\/channels\/(\d+)\/messages(?:\/(\d+))?$/))) {
     if (m === "POST") { const e = b.embeds || []; for (const k of e) assert((k.description || "").length <= 4096); const n = { id: id(), channel_id: x[1], author: user(BOT, true), content: "", embeds: e, components: b.components, attachments: [], mentions: [], mention_roles: [], timestamp: new Date().toISOString(), type: 0 }; messages.set(n.id, n); return n; }
-    return messages.get(x[2]);
+    const n = messages.get(x[2]); if (n && m === "PATCH") Object.assign(n, { embeds: b.embeds, components: b.components }); return n;
   }
   if ((x = p.match(/^\/channels\/(\d+)$/))) { const c = channels.find(k => k.id === x[1]); if (m === "PATCH") { if (b.type === 5) assert(guild.features.includes("COMMUNITY")); Object.assign(c, b); if (b.permission_overwrites) c.permission_overwrites = b.permission_overwrites.map(o => ({ ...o, allow: String(o.allow), deny: String(o.deny) })); } return c; }
   if ((x = p.match(/^\/guilds\/\d+\/members\/(\d+)\/roles\/(\d+)$/)) && m === "PUT") { members.set(x[1], [...members.get(x[1]), x[2]]); return null; }
@@ -72,7 +72,7 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   const g = client.guilds._add({ ...guild, roles: [...roles], channels: [], members: [member(BOT), member(OWNER)], member_count: 2, voice_states: [], presences: [], threads: [] });
 
   const store = require(dir + "/src/store"), util = require(dir + "/src/util")(config);
-  const ctx = { client, config, store, util, errors: { log: (w, e) => errors.push(w + e) }, stats: null, modules: {} };
+  const ctx = { client, config, store, util, errors: { log: (w, e) => errors.push(w + e) }, stats: require(dir + "/src/stats")(store), modules: {} };
   const names = eval(fs.readFileSync(path.join(root, "index.js"), "utf8").match(/const MODULES = (\[[\s\S]*?\]);/)[1]);
   for (const n of names) ctx.modules[n] = require(`${dir}/src/modules/${n}`)(ctx);
 
@@ -91,14 +91,15 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   const R = config.roles, C = config.channels;
   const as = (...rs) => { const i = id(); members.set(i, rs); return g.members._add(member(i)); };
   const can = (m, key, p) => g.channels.cache.get(key.split(".").reduce((o, k) => o[k], C)).permissionsFor(m).has([P.ViewChannel, p]);
-  const who = { neu: as(), mitglied: as(R.member), supporter: as(R.ranks.supporter), mod: as(R.ranks.moderator), admin: as(R.ranks.admin) };
+  const who = { neu: as(), uni: as(R.member, R.uni), mitglied: as(R.member), supporter: as(R.ranks.supporter), mod: as(R.ranks.moderator), admin: as(R.ranks.admin) };
   const expect = [ // Kanal, Recht, wer darf
-    ["rules", P.ViewChannel, "neu mitglied supporter mod admin"], ["rules", P.SendMessages, "admin"], ["news", P.SendMessages, "admin"],
-    ["chat", P.ViewChannel, "mitglied supporter mod admin"], ["chat", P.SendMessages, "mitglied supporter mod admin"],
-    ["selfRoles", P.ViewChannel, "mitglied supporter mod admin"], ["giveaways", P.SendMessages, "mod admin"],
-    ["talk1", P.Connect, "mitglied supporter mod admin"], ["afk", P.Speak, "admin"], ["counters.members", P.Connect, "admin"],
+    ["rules", P.ViewChannel, "neu uni mitglied supporter mod admin"], ["rules", P.SendMessages, "admin"], ["news", P.SendMessages, "admin"],
+    ["chat", P.ViewChannel, "uni mitglied supporter mod admin"], ["chat", P.SendMessages, "uni mitglied supporter mod admin"],
+    ["selfRoles", P.ViewChannel, "uni mitglied supporter mod admin"], ["giveaways", P.SendMessages, "mod admin"],
+    ["talk1", P.Connect, "uni mitglied supporter mod admin"], ["afk", P.Speak, "admin"], ["counters.members", P.Connect, "admin"],
     ["teamChat", P.ViewChannel, "supporter mod admin"], ["supportAlerts", P.SendMessages, "admin"], ["modLog", P.ViewChannel, "mod admin"],
-    ["adminChat", P.ViewChannel, "admin"], ["ticketCategory", P.ViewChannel, "supporter mod admin"], ["ticketPanel", P.ViewChannel, "mitglied supporter mod admin"]
+    ["adminChat", P.ViewChannel, "admin"], ["ticketCategory", P.ViewChannel, "supporter mod admin"], ["ticketPanel", P.ViewChannel, "uni mitglied supporter mod admin"],
+    ["uniChat", P.SendMessages, "uni admin"], ["uniExams", P.ViewChannel, "uni admin"], ["uniExams", P.SendMessages, "admin"], ["uniVoice1", P.Speak, "uni admin"], ["uniSilent", P.Connect, "uni admin"], ["uniSilent", P.Speak, "admin"]
   ];
   for (const [ch, p, ok] of expect) {
     const list = Object.keys(who).filter(k => can(who[k], ch, p)).join(" ");
@@ -133,6 +134,34 @@ const srv = http.createServer((q, s) => { const d = []; q.on("data", c => d.push
   await ctx.modules.community.events.guildMemberAdd(neuerBot);
   assert(members.get(nb).includes(R.bots) && messages.size === before);
   assert(g.channels.cache.get(C.chat).permissionsFor(R.bots).has(P.ViewChannel) && !g.channels.cache.get(C.teamChat).permissionsFor(R.bots).has(P.ViewChannel));
+  // Uni: Zugang, Klausurplan, Erinnerung, Timer, keine Weitergabe in Logs
+  const uni = ctx.modules.uni, inTimer = { channelId: C.uniTimer, channel: g.channels.cache.get(C.uniTimer) };
+  assert.match(await act(who.mitglied, { commandName: "klausur", opts: { sub: "eintragen", name: "X", datum: "01.01.2099" } }), /Rolle/);
+  assert.match(await act(who.uni, { commandName: "uni", opts: { sub: "hinzufuegen", mitglied: who.mitglied } }), /Nur Admins/);
+  const kumpel = as(R.member);
+  assert.match(await act(who.admin, { commandName: "uni", opts: { sub: "hinzufuegen", mitglied: kumpel } }), /ist im Uni/);
+  assert(members.get(kumpel.id).includes(R.uni));
+  const T0 = Date.UTC(2026, 11, 27, 14);
+  assert.equal(uni.parseDate("21.01.", "09:30", T0), Date.UTC(2027, 0, 21, 8, 30));  // Winterzeit, nächstes Jahr
+  assert.equal(uni.parseDate("01.07.2027", "09:30"), Date.UTC(2027, 6, 1, 7, 30));   // Sommerzeit
+  for (const bad of [["31.02.2027"], ["abc"], ["01.01.2027", "25:00"]]) assert.equal(uni.parseDate(...bad), null);
+  assert.equal(uni.daysUntil(Date.UTC(2027, 0, 1, 23, 30), Date.UTC(2027, 0, 1, 22, 30)), 1); // 0:30 Uhr ist schon der nächste Tag
+  assert.match(await act(who.uni, { commandName: "klausur", opts: { sub: "eintragen", name: "Datenbanken", datum: "21.01.2099", uhrzeit: "09:30", raum: "A 1" } }), /eingetragen/);
+  const lastIn = c => [...messages.values()].filter(m => m.channel_id === c).at(-1);
+  assert.match(lastIn(C.uniExams).embeds[0].description, /Datenbanken/);
+  const examDay = Date.UTC(2099, 0, 21, 8, 30), n0 = messages.size;
+  await uni.remind(examDay - 7 * 86400e3); await uni.remind(examDay - 7 * 86400e3);
+  assert.equal(messages.size, n0 + 1, "Erinnerung genau einmal"); assert.match(lastIn(C.uniChat).embeds[0].title, /in 7 Tagen/);
+  assert.match(await act(who.uni, { commandName: "lernen", opts: { sub: "start" } }), /im Uni-Bereich/);
+  assert.match(await act(who.uni, { commandName: "lernen", opts: { sub: "start", fokus: 25, pause: 5, runden: 2 }, ...inTimer }), /läuft/);
+  let at = Date.now();
+  for (const min of [25, 5, 25]) { at += min * 60e3 + 1000; await uni.tickTimers(at); }
+  assert.equal(Object.keys(store.get("studyTimers")).length, 0);
+  assert.equal(store.get("studyMinutes")[who.uni.id].total, 50);
+  assert.match(await act(who.uni, { commandName: "lernen", opts: { sub: "stand" } }), /50 Min/);
+  const n1 = messages.size;
+  await ctx.modules.serverlog.events.messageDelete({ guild: g, author: who.uni.user, channel: g.channels.cache.get(C.uniChat), channelId: C.uniChat, content: "privat", attachments: new Map() });
+  assert.equal(messages.size, n1, "Uni-Nachrichten nicht ins Log");
   // Ticket öffnen: Ersteller und Team sehen es, andere Mitglieder nicht
   await act(who.mitglied, { kind: "modal", customId: "ticket:create:support", input: { text: "Ich brauche Hilfe bitte" } });
   const ticket = g.channels.cache.find(c => c.name.startsWith("ticket-0001"));
